@@ -130,10 +130,39 @@ input:focus { border-color: var(--gold-dark); outline: none; }
 }
 .roles button.sel { border-color: var(--gold); color: var(--gold-light); box-shadow: inset 0 0 0 1px rgba(200, 170, 110, .35), 0 0 12px rgba(200, 170, 110, .18); }
 .roles button:disabled { opacity: .35; cursor: default; }
-.party { list-style: none; padding: 0; margin: 18px 0 0; text-align: left; }
-.party li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 2px; border-bottom: 1px solid rgba(28, 42, 68, .6); font-size: 14px; }
-.party li.me > span:first-child { color: var(--gold); font-weight: 700; }
-.party li small { color: var(--muted); text-align: right; }
+.owner { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+.owner b { color: var(--gold-light); font-weight: 600; }
+.party { list-style: none; padding: 0; margin: 14px 0 0; text-align: left; }
+.party li { display: flex; align-items: center; gap: 12px; padding: 9px 2px; border-bottom: 1px solid rgba(28, 42, 68, .6); font-size: 14px; }
+.party .pic { width: 40px; height: 40px; flex: none; border-radius: 50%; background: #000; box-shadow: 0 0 0 1px var(--line); }
+.party li.leader .pic { box-shadow: 0 0 0 2px var(--gold); }
+.party .who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.party .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.party .who em { font-style: normal; color: var(--muted); font-size: 12px; }
+.party li.me .who span { color: var(--gold); font-weight: 700; }
+.party .tagline { color: var(--muted); font-weight: 400; }
+.party small { color: var(--muted); text-align: right; font-size: 12.5px; }
+.party li.free { color: #5D6577; }
+.party .pic { display: block; }
+.party li.free .pic, .party li.pending .pic { background: none; border: 1px dashed #2B3B5C; box-shadow: none; }
+.btn.invite { width: 100%; margin-top: 12px; }
+
+/* Lista de amigos */
+.sheet-search { padding: 8px 14px 0; }
+.sheet-search input { margin: 0; }
+.friends { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 6px 14px 14px; }
+.friends li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid rgba(28, 42, 68, .6); }
+.friends .pic { width: 42px; height: 42px; flex: none; border-radius: 50%; background: #000; box-shadow: 0 0 0 1px var(--line); }
+.friends li.on .pic { box-shadow: 0 0 0 2px #3DDC97; }
+.friends li.off { opacity: .5; }
+.friends .who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.friends .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.friends .who em { font-style: normal; font-size: 12.5px; color: var(--muted); }
+.friends li.on .who em { color: var(--gold); }
+.friends li.free-now .who em { color: #3DDC97; }
+.friends .btn { padding: 8px 14px; font-size: 13px; }
+.friends .sent { color: var(--muted); font-size: 13px; }
+.friends .empty { justify-content: center; color: var(--muted); border: 0; }
 
 /* ---------- Partida encontrada (el momento protagonista) ---------- */
 .ready { text-align: center; padding: 34px 0 10px; }

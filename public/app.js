@@ -140,7 +140,11 @@ async function tick() {
   const entered = state.phase !== prevPhase;
   prevPhase = state.phase;
 
-  if (state.phase !== 'Lobby') { $('lobby-box').hidden = true; $('leader-hint').hidden = true; }
+  if (state.phase !== 'Lobby') {
+    $('lobby-box').hidden = true;
+    $('leader-hint').hidden = true;
+    if (!$('friends-sheet').hidden) closeFriends();
+  }
 
   switch (state.phase) {
     case 'None':
@@ -500,6 +504,8 @@ document.querySelectorAll('.roles').forEach((box) => {
   };
 });
 
+const profileIcon = (id) => img(`/lol-game-data/assets/v1/profile-icons/${id || 29}.jpg`);
+
 function renderLobby(lb) {
   $('lobby-box').hidden = !lb;
   if (!lb) return;
@@ -507,15 +513,100 @@ function renderLobby(lb) {
   if (!posBusy) lobbyPos = { first: lb.first, second: lb.second };
   paintRoles();
 
-  $('party').innerHTML = lb.members.length > 1 || lb.canPickPositions
-    ? lb.members.map((m) => {
-      const roles = lb.canPickPositions
-        ? [m.first, m.second].filter(Boolean).map((r) => ROLE_NAME[r] || r).join(' y ') || 'Sin línea'
-        : '';
-      return `<li class="${m.isMe ? 'me' : ''}"><span>${m.isMe ? 'Tú' : escapeHtml(m.name || 'Jugador')}${m.isLeader ? ' 👑' : ''}</span><small>${escapeHtml(roles)}</small></li>`;
-    }).join('')
-    : '';
+  $('lobby-owner').innerHTML = lb.owner ? `👑 Dueño del lobby: <b>${escapeHtml(lb.owner)}</b>` : '';
+
+  const rows = lb.members.map((m) => {
+    const roles = lb.canPickPositions
+      ? [m.first, m.second].filter(Boolean).map((r) => ROLE_NAME[r] || r).join(' y ') || 'Sin línea'
+      : '';
+    const tag = m.tag ? `<span class="tagline">#${escapeHtml(m.tag)}</span>` : '';
+    return `<li class="${m.isMe ? 'me' : ''} ${m.isLeader ? 'leader' : ''}">
+      <img class="pic" src="${profileIcon(m.icon)}" alt="">
+      <div class="who"><span>${m.isMe ? 'Tú' : escapeHtml(m.name || 'Jugador')}${m.isMe ? '' : ' ' + tag}${m.isLeader ? ' 👑' : ''}</span>
+</div>
+      <small>${escapeHtml(roles)}</small></li>`;
+  });
+  // Invitaciones que esperan respuesta
+  for (const p of lb.pending) {
+    rows.push(`<li class="pending"><span class="pic"></span><div class="who"><span>${escapeHtml(p.name || 'Amigo')}</span><em>Invitación enviada</em></div></li>`);
+  }
+  // Lugares libres
+  const free = Math.max(0, lb.maxSize - lb.members.length - lb.pending.length);
+  for (let i = 0; i < free; i++) rows.push('<li class="free"><span class="pic"></span><div class="who"><span>Lugar libre</span></div></li>');
+  $('party').innerHTML = rows.join('');
+
+  $('invite-open').hidden = !lb.canInvite || lb.members.length >= lb.maxSize;
 }
+
+// ---------- Invitar amigos ----------
+let friends = [];
+let friendsTimer = null;
+const invitedNow = new Set(); // invitados desde este celular (hasta que el cliente lo confirme)
+
+async function loadFriends() {
+  friends = await api('/friends');
+  renderFriends();
+}
+
+function isPending(f) {
+  const pend = lastState?.lobby?.pending || [];
+  return invitedNow.has(f.puuid || f.summonerId)
+    || pend.some((p) => (p.puuid && p.puuid === f.puuid) || (p.summonerId && p.summonerId === f.summonerId) || (p.name && p.name === f.name));
+}
+
+function renderFriends() {
+  const q = $('friends-search').value.trim().toLowerCase();
+  const inLobby = new Set((lastState?.lobby?.members || []).map((m) => m.name));
+  const list = friends.filter((f) => !q || `${f.name}#${f.tag}`.toLowerCase().includes(q));
+  $('friends-list').innerHTML = list.length
+    ? list.map((f) => {
+      let action;
+      if (inLobby.has(f.name)) action = '<span class="sent">En el lobby</span>';
+      else if (isPending(f)) action = '<span class="sent">Invitado</span>';
+      else if (f.invitable) action = `<button class="btn primary" data-invite="${escapeHtml(f.puuid || String(f.summonerId))}">Invitar</button>`;
+      else action = '';
+      return `<li class="${f.online ? 'on' : 'off'} ${f.status === 'En línea' ? 'free-now' : ''}">
+        <img class="pic" src="${profileIcon(f.icon)}" alt="" loading="lazy">
+        <div class="who"><span>${escapeHtml(f.name)}${f.tag ? ` <span class="tagline">#${escapeHtml(f.tag)}</span>` : ''}</span><em>${escapeHtml(f.status)}</em></div>
+        ${action}</li>`;
+    }).join('')
+    : `<li class="empty">${q ? 'Ningún amigo coincide con la búsqueda.' : 'Tu lista de amigos está vacía.'}</li>`;
+}
+
+$('friends-list').onclick = (e) => {
+  const b = e.target.closest('[data-invite]');
+  if (!b) return;
+  const f = friends.find((x) => (x.puuid || String(x.summonerId)) === b.dataset.invite);
+  if (!f) return;
+  b.disabled = true;
+  run(async () => {
+    try {
+      await api('/invite', { summonerId: f.summonerId, puuid: f.puuid });
+      invitedNow.add(f.puuid || f.summonerId);
+      toast(`Invitación enviada a ${f.name}`);
+    } finally {
+      renderFriends();
+    }
+  });
+};
+
+function openFriends() {
+  $('friends-sheet').hidden = false;
+  $('chat-fab').hidden = true;
+  $('friends-search').value = '';
+  $('friends-list').innerHTML = '<li class="empty">Cargando amigos…</li>';
+  run(loadFriends);
+  clearInterval(friendsTimer);
+  friendsTimer = setInterval(() => run(loadFriends), 6000);
+}
+function closeFriends() {
+  $('friends-sheet').hidden = true;
+  clearInterval(friendsTimer);
+  invitedNow.clear();
+}
+$('invite-open').onclick = openFriends;
+$('friends-close').onclick = closeFriends;
+$('friends-search').oninput = renderFriends;
 
 function paintRoles() {
   const { first, second } = lobbyPos;
@@ -598,7 +689,7 @@ async function loadChat() {
     const unread = chatMsgs.slice(seenAt + 1).filter((m) => !m.mine && !m.system).length;
     $('chat-badge').hidden = !unread;
     $('chat-badge').textContent = unread > 9 ? '9+' : unread;
-    $('chat-fab').hidden = chatOpen;
+    $('chat-fab').hidden = chatOpen || !$('friends-sheet').hidden;
   } catch { /* el chat es secundario: no mostrar errores */ }
   finally { chatBusy = false; }
 }

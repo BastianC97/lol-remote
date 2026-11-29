@@ -76,7 +76,8 @@ app.get('/api/state', handle(async () => {
 
   if (phase === 'Lobby') {
     const lobby = await lcu.get('/lol-lobby/v2/lobby');
-    if (lobby) state.lobby = summarizeLobby(lobby);
+    const invites = await lcu.get('/lol-lobby/v2/lobby/invitations').catch(() => null);
+    if (lobby) state.lobby = await summarizeLobby(lobby, invites || []);
   }
 
   if (phase === 'Matchmaking') {
@@ -99,23 +100,52 @@ app.get('/api/state', handle(async () => {
   return state;
 }));
 
-// Lobby: grupo, líneas elegidas y si el modo permite elegir línea
-function summarizeLobby(l) {
+// Lobby: integrantes, dueño, invitaciones y líneas
+const summonerNames = new Map(); // puuid/summonerId -> { name, tag }
+async function whoIs(m) {
+  if (m.gameName) return { name: m.gameName, tag: m.gameTag || m.tagLine || '' };
+  const key = String(m.puuid || m.summonerId || '');
+  if (!key) return { name: m.summonerName || '', tag: '' };
+  if (!summonerNames.has(key)) {
+    const s = m.puuid
+      ? await lcu.get(`/lol-summoner/v2/summoners/puuid/${encodeURIComponent(m.puuid)}`).catch(() => null)
+      : await lcu.get(`/lol-summoner/v1/summoners/${m.summonerId}`).catch(() => null);
+    summonerNames.set(key, { name: s?.gameName || s?.displayName || m.summonerName || '', tag: s?.tagLine || '' });
+  }
+  return summonerNames.get(key);
+}
+
+async function summarizeLobby(l, invites) {
   const meM = l.localMember || {};
   const pos = (v) => (v && v !== 'UNSELECTED' ? v : '');
-  return {
-    // El cliente avisa si este modo usa selección de línea
-    canPickPositions: !!l.gameConfig?.showPositionSelector,
-    isLeader: !!meM.isLeader,
-    first: pos(meM.firstPositionPreference),
-    second: pos(meM.secondPositionPreference),
-    members: (l.members || []).map((m) => ({
-      name: m.gameName || m.summonerName || '',
+  const members = [];
+  for (const m of l.members || []) {
+    const who = await whoIs(m);
+    members.push({
+      name: who.name,
+      tag: who.tag,
+      icon: m.summonerIconId || 0,
       isMe: m.puuid ? m.puuid === meM.puuid : m.summonerId === meM.summonerId,
       isLeader: !!m.isLeader,
       first: pos(m.firstPositionPreference),
       second: pos(m.secondPositionPreference),
-    })),
+    });
+  }
+  const owner = members.find((m) => m.isLeader);
+  return {
+    // El cliente avisa si este modo usa selección de línea
+    canPickPositions: !!l.gameConfig?.showPositionSelector,
+    isLeader: !!meM.isLeader,
+    canInvite: !!(meM.isLeader || meM.allowedInviteOthers),
+    owner: owner ? (owner.isMe ? 'Tú' : owner.name) : '',
+    maxSize: l.gameConfig?.maxLobbySize || 5,
+    first: pos(meM.firstPositionPreference),
+    second: pos(meM.secondPositionPreference),
+    members,
+    // Invitaciones enviadas que siguen esperando respuesta
+    pending: (invites || [])
+      .filter((i) => i.state === 'Pending')
+      .map((i) => ({ summonerId: i.toSummonerId, puuid: i.toPuuid || '', name: i.toSummonerName || '' })),
   };
 }
 
@@ -257,6 +287,54 @@ app.post('/api/accept', handle(() => act('POST', '/lol-matchmaking/v1/ready-chec
 app.post('/api/decline', handle(() => act('POST', '/lol-matchmaking/v1/ready-check/decline')));
 app.post('/api/queue/start', handle(() => act('POST', '/lol-lobby/v2/lobby/matchmaking/search')));
 app.post('/api/queue/stop', handle(() => act('DELETE', '/lol-lobby/v2/lobby/matchmaking/search')));
+
+// ---------- Amigos e invitaciones ----------
+const FRIEND_STATUS = {
+  outOfGame: 'En línea', inQueue: 'En cola', championSelect: 'Seleccionando campeón',
+  inGame: 'En partida', hosting_NORMAL: 'En un lobby', hosting_RANKED_SOLO_5x5: 'En un lobby',
+};
+app.get('/api/friends', handle(async () => {
+  const list = (await lcu.get('/lol-chat/v1/friends')) || [];
+  const friends = list.map((f) => {
+    const offline = !f.availability || f.availability === 'offline';
+    const mobile = f.availability === 'mobile';
+    const inLol = !offline && !mobile && (!f.product || f.product === 'league_of_legends');
+    const gs = f.lol?.gameStatus || '';
+    let status = 'Desconectado';
+    if (mobile) status = 'En el celular';
+    else if (!offline && !inLol) status = 'En otro juego';
+    else if (inLol) status = FRIEND_STATUS[gs] || (gs.startsWith('hosting') ? 'En un lobby' : 'En línea');
+    if (inLol && f.availability === 'away') status = 'Ausente';
+    return {
+      name: f.gameName || f.name || '',
+      tag: f.gameTag || '',
+      icon: f.icon || 0,
+      summonerId: f.summonerId || 0,
+      puuid: f.puuid || '',
+      status,
+      online: inLol,
+      // Se puede invitar si está conectado al LoL y no está jugando
+      invitable: inLol && !['inGame', 'championSelect'].includes(gs),
+    };
+  });
+  // Primero los que se pueden invitar, luego el resto de conectados, luego por nombre
+  friends.sort((a, b) => (b.invitable - a.invitable) || (b.online - a.online) || a.name.localeCompare(b.name));
+  return friends;
+}));
+
+// Invitar al lobby: { summonerId, puuid }
+app.post('/api/invite', handle(async (req) => {
+  const summonerId = Number(req.body?.summonerId) || 0;
+  const puuid = String(req.body?.puuid || '');
+  if (!summonerId && !puuid) throw new Error('Amigo inválido');
+  // Según la versión del cliente se invita por summonerId o por puuid
+  let r = summonerId ? await lcu.request('POST', '/lol-lobby/v2/lobby/invitations', [{ toSummonerId: summonerId }]) : null;
+  if ((!r || r.status >= 400) && puuid) {
+    r = await lcu.request('POST', '/lol-lobby/v2/lobby/invitations', [{ toPuuid: puuid }]);
+  }
+  if (!r || r.status >= 400) throw new Error(r?.json()?.message || 'No se pudo enviar la invitación');
+  return { ok: true };
+}));
 
 // Línea en el lobby: { first, second } con TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY o FILL
 const POSITIONS = ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY', 'FILL', 'UNSELECTED'];

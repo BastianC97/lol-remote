@@ -43,6 +43,9 @@
 
       <!-- Lobby: línea y grupo -->
       <div id="lobby-box" hidden>
+        <p id="lobby-owner" class="owner"></p>
+        <ul id="party" class="party"></ul>
+        <button id="invite-open" class="btn ghost invite" hidden>Invitar amigos</button>
         <div id="positions" class="positions" hidden>
           <h3>Línea principal</h3>
           <div class="roles" data-pref="first"></div>
@@ -51,7 +54,6 @@
             <div class="roles" data-pref="second"></div>
           </div>
         </div>
-        <ul id="party" class="party"></ul>
       </div>
 
       <div class="actions">
@@ -187,6 +189,16 @@
       <input id="chat-input" type="text" maxlength="500" autocomplete="off" placeholder="Escribe un mensaje">
       <button class="btn primary" type="submit">Enviar</button>
     </form>
+  </div>
+
+  <!-- Invitar amigos -->
+  <div id="friends-sheet" class="sheet" hidden>
+    <div class="sheet-head">
+      <strong>Invitar amigos</strong>
+      <button id="friends-close" class="btn text" aria-label="Cerrar lista de amigos">Cerrar</button>
+    </div>
+    <div class="sheet-search"><input id="friends-search" type="search" placeholder="Buscar amigo"></div>
+    <ul id="friends-list" class="friends"></ul>
   </div>
 
   <div id="toast" role="status" hidden></div>
