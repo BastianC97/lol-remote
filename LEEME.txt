@@ -24,6 +24,8 @@ CÓMO USARLO
    aunque tengas el celular bloqueado.
 
 5. ¡Listo! En el celular puedes:
+   - Crear el lobby eligiendo el modo de juego, cambiar de modo
+     y salir del lobby
    - Ver quién está en el lobby y quién es el dueño
    - Invitar amigos al lobby desde tu lista de amigos
    - Elegir tu línea principal y secundaria en el lobby

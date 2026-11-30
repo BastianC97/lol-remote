@@ -61,6 +61,11 @@
         <button id="queue-stop" class="btn ghost wide" hidden>Cancelar búsqueda</button>
       </div>
       <p id="leader-hint" class="hint" hidden>Solo el líder del grupo puede buscar partida.</p>
+      <button id="lobby-create" class="btn primary wide" hidden>Crear lobby</button>
+      <div id="lobby-tools" class="lobby-tools" hidden>
+        <button id="mode-change" class="btn ghost">Cambiar modo</button>
+        <button id="lobby-leave" class="btn ghost">Salir del lobby</button>
+      </div>
     </section>
 
     <!-- Partida encontrada -->
@@ -199,6 +204,15 @@
     </div>
     <div class="sheet-search"><input id="friends-search" type="search" placeholder="Buscar amigo"></div>
     <ul id="friends-list" class="friends"></ul>
+  </div>
+
+  <!-- Elegir modo de juego -->
+  <div id="queues-sheet" class="sheet" hidden>
+    <div class="sheet-head">
+      <strong id="queues-title">Elige un modo</strong>
+      <button id="queues-close" class="btn text" aria-label="Cerrar lista de modos">Cerrar</button>
+    </div>
+    <div id="queues-list" class="queues"></div>
   </div>
 
   <div id="toast" role="status" hidden></div>

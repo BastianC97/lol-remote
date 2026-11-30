@@ -135,6 +135,7 @@ async function summarizeLobby(l, invites) {
   return {
     // El cliente avisa si este modo usa selección de línea
     canPickPositions: !!l.gameConfig?.showPositionSelector,
+    queueId: l.gameConfig?.queueId || 0,
     isLeader: !!meM.isLeader,
     canInvite: !!(meM.isLeader || meM.allowedInviteOthers),
     owner: owner ? (owner.isMe ? 'Tú' : owner.name) : '',
@@ -287,6 +288,46 @@ app.post('/api/accept', handle(() => act('POST', '/lol-matchmaking/v1/ready-chec
 app.post('/api/decline', handle(() => act('POST', '/lol-matchmaking/v1/ready-check/decline')));
 app.post('/api/queue/start', handle(() => act('POST', '/lol-lobby/v2/lobby/matchmaking/search')));
 app.post('/api/queue/stop', handle(() => act('DELETE', '/lol-lobby/v2/lobby/matchmaking/search')));
+
+// ---------- Modos de juego y lobby ----------
+// Grupos para mostrar las colas como en el cliente
+function queueGroup(q) {
+  if (q.category === 'VersusAi') return 'bots';
+  if (q.isRanked) return 'ranked';
+  if (q.gameMode === 'CLASSIC' || q.gameMode === 'SWIFTPLAY') return 'normal';
+  return 'special'; // ARAM, Arena, URF, modos rotativos...
+}
+
+app.get('/api/queues', handle(async () => {
+  const all = (await lcu.get('/lol-game-queues/v1/queues')) || [];
+  const seen = new Set();
+  return all
+    .filter((q) => q.id > 0
+      && q.queueAvailability === 'Available'
+      && q.category !== 'Custom'
+      && q.gameMode !== 'TFT' && !/^TFT/i.test(q.gameMode || '')
+      && q.gameMode !== 'TUTORIAL' && !/tutorial/i.test(q.type || ''))
+    .map((q) => ({
+      id: q.id,
+      name: q.description || q.name || q.shortName || `Cola ${q.id}`,
+      detail: q.detailedDescription || '',
+      group: queueGroup(q),
+      gameMode: q.gameMode,
+    }))
+    // Algunas colas vienen repetidas con el mismo nombre: dejar una
+    .filter((q) => (seen.has(q.name) ? false : seen.add(q.name)))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}));
+
+// Crear lobby o cambiar el modo del lobby actual: { queueId }
+app.post('/api/lobby', handle((req) => {
+  const queueId = Number(req.body?.queueId);
+  if (!Number.isInteger(queueId) || queueId <= 0) throw new Error('Modo inválido');
+  return act('POST', '/lol-lobby/v2/lobby', { queueId });
+}));
+
+// Salir del lobby
+app.post('/api/lobby/leave', handle(() => act('DELETE', '/lol-lobby/v2/lobby')));
 
 // ---------- Amigos e invitaciones ----------
 const FRIEND_STATUS = {

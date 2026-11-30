@@ -140,7 +140,10 @@ async function tick() {
   const entered = state.phase !== prevPhase;
   prevPhase = state.phase;
 
+  if (state.phase !== 'None') $('lobby-create').hidden = true;
+  if (!['None', 'Lobby'].includes(state.phase) && !$('queues-sheet').hidden) closeQueues();
   if (state.phase !== 'Lobby') {
+    $('lobby-tools').hidden = true;
     $('lobby-box').hidden = true;
     $('leader-hint').hidden = true;
     if (!$('friends-sheet').hidden) closeFriends();
@@ -148,8 +151,9 @@ async function tick() {
 
   switch (state.phase) {
     case 'None':
-      $('idle-text').textContent = 'Crea un lobby en el PC y desde aquí podrás buscar partida.';
+      $('idle-text').textContent = 'Estás en el menú principal.';
       $('queue-start').hidden = $('queue-stop').hidden = true;
+      $('lobby-create').hidden = false;
       showView('idle-view');
       break;
     case 'Lobby': {
@@ -158,6 +162,9 @@ async function tick() {
       $('queue-start').hidden = !!lb && !lb.isLeader;
       $('leader-hint').hidden = !lb || lb.isLeader;
       $('queue-stop').hidden = true;
+      $('lobby-tools').hidden = !lb;
+      $('mode-change').hidden = !!lb && !lb.isLeader;
+      $('lobby-tools').style.gridTemplateColumns = lb && !lb.isLeader ? '1fr' : '';
       renderLobby(lb);
       showView('idle-view');
       break;
@@ -538,6 +545,54 @@ function renderLobby(lb) {
   $('invite-open').hidden = !lb.canInvite || lb.members.length >= lb.maxSize;
 }
 
+// ---------- Crear lobby / cambiar modo ----------
+const QUEUE_GROUPS = [['ranked', 'Clasificatorias'], ['normal', 'Normales'], ['special', 'ARAM y modos especiales'], ['bots', 'Contra bots']];
+let queues = null;
+
+async function openQueues() {
+  const inLobby = lastState?.phase === 'Lobby';
+  $('queues-title').textContent = inLobby ? 'Cambiar modo' : 'Elige un modo';
+  $('queues-sheet').hidden = false;
+  $('chat-fab').hidden = true;
+  // Siempre pedir la lista: los modos rotativos cambian
+  if (!queues) $('queues-list').innerHTML = '<p class="empty">Cargando modos…</p>';
+  try { queues = await api('/queues'); } catch (e) {
+    $('queues-list').innerHTML = `<p class="empty">${escapeHtml(e.message)}</p>`;
+    return;
+  }
+  const current = inLobby ? lastState.lobby?.queueId : 0;
+  const html = QUEUE_GROUPS.map(([g, title]) => {
+    const list = queues.filter((q) => q.group === g);
+    if (!list.length) return '';
+    return `<h3>${title}</h3>` + list.map((q) => `<button data-queue="${q.id}" class="${q.id === current ? 'current' : ''}"
+      title="${escapeHtml(q.detail)}"><span>${escapeHtml(q.name)}</span>${q.id === current ? '<small>Modo actual</small>' : ''}</button>`).join('');
+  }).join('');
+  $('queues-list').innerHTML = html || '<p class="empty">El cliente no tiene modos disponibles en este momento.</p>';
+}
+function closeQueues() { $('queues-sheet').hidden = true; }
+
+$('queues-list').onclick = (e) => {
+  const b = e.target.closest('[data-queue]');
+  if (!b) return;
+  const q = queues.find((x) => x.id === Number(b.dataset.queue));
+  const changing = lastState?.phase === 'Lobby';
+  if (changing && q.id === lastState.lobby?.queueId) { closeQueues(); return; }
+  run(async () => {
+    await api('/lobby', { queueId: q.id });
+    closeQueues();
+    toast(changing ? `Modo cambiado a ${q.name}` : `Lobby de ${q.name} creado`);
+    tick();
+  });
+};
+$('lobby-create').onclick = openQueues;
+$('mode-change').onclick = openQueues;
+$('queues-close').onclick = closeQueues;
+$('lobby-leave').onclick = () => run(async () => {
+  await api('/lobby/leave', {});
+  toast('Saliste del lobby');
+  tick();
+});
+
 // ---------- Invitar amigos ----------
 let friends = [];
 let friendsTimer = null;
@@ -689,7 +744,7 @@ async function loadChat() {
     const unread = chatMsgs.slice(seenAt + 1).filter((m) => !m.mine && !m.system).length;
     $('chat-badge').hidden = !unread;
     $('chat-badge').textContent = unread > 9 ? '9+' : unread;
-    $('chat-fab').hidden = chatOpen || !$('friends-sheet').hidden;
+    $('chat-fab').hidden = chatOpen || !$('friends-sheet').hidden || !$('queues-sheet').hidden;
   } catch { /* el chat es secundario: no mostrar errores */ }
   finally { chatBusy = false; }
 }

@@ -147,6 +147,20 @@ input:focus { border-color: var(--gold-dark); outline: none; }
 .party li.free .pic, .party li.pending .pic { background: none; border: 1px dashed #2B3B5C; box-shadow: none; }
 .btn.invite { width: 100%; margin-top: 12px; }
 
+/* Crear lobby / modos */
+#lobby-create { margin-top: 14px; }
+.lobby-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.queues { flex: 1; overflow-y: auto; padding: 4px 14px 18px; }
+.queues h3 { margin: 16px 0 6px; }
+.queues button {
+  display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px;
+  text-align: left; padding: 13px 12px; margin-bottom: 6px; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 3px; background: rgba(5, 11, 22, .6); color: var(--text); font-size: 15px;
+}
+.queues button.current { border-color: var(--gold); color: var(--gold-light); box-shadow: inset 3px 0 0 var(--gold); }
+.queues button small { color: var(--gold); font-size: 12px; flex: none; }
+.queues .empty { color: var(--muted); text-align: center; margin-top: 24px; }
+
 /* Lista de amigos */
 .sheet-search { padding: 8px 14px 0; }
 .sheet-search input { margin: 0; }
